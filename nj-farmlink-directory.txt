@@ -1,0 +1,329 @@
+﻿import { useState, useMemo } from "react";
+import { MapPin, Warehouse, Search, X, Sprout, Star, ShieldCheck } from "lucide-react";
+
+const TOKENS = {
+  ink: "#2B3B2F",
+  soil: "#4A3728",
+  wheat: "#C9A24B",
+  wheatDeep: "#A9822E",
+  parchment: "#F1EEE2",
+  card: "#FCFAF4",
+  line: "#D8D0BC",
+};
+
+const COUNTIES = ["Somerset", "Hunterdon", "Burlington", "Salem"];
+const STORAGE_TYPES = ["Barn", "Shed", "Cold storage", "None"];
+
+const SEED_LISTINGS = [
+  { id: "NJ-014", county: "Somerset", town: "Hillsborough", acreage: 1.5, storage: "Barn", water: true, price: 210, tier: "premium", verified: true, desc: "Level, sun-facing acreage behind an unused dairy barn. Road access on two sides." },
+  { id: "NJ-021", county: "Hunterdon", town: "Readington", acreage: 2, storage: "Shed", water: true, price: 175, tier: "featured", verified: true, desc: "Gently sloped parcel, existing tool shed, seasonal creek along the north edge." },
+  { id: "NJ-033", county: "Burlington", town: "Chesterfield", acreage: 1, storage: "None", water: false, price: 95, tier: "free", verified: false, desc: "Flat open acre, no structures yet — owner open to a storage build-out arrangement." },
+  { id: "NJ-042", county: "Salem", town: "Pilesgrove", acreage: 2, storage: "Cold storage", water: true, price: 260, tier: "premium", verified: true, desc: "Former nursery acreage with a small walk-in cooler already wired and functional." },
+  { id: "NJ-057", county: "Somerset", town: "Montgomery", acreage: 1.2, storage: "Shed", water: true, price: 150, tier: "free", verified: false, desc: "Backyard acreage bordering preserved farmland, quiet road, easy equipment access." },
+  { id: "NJ-063", county: "Hunterdon", town: "Delaware Twp", acreage: 1.8, storage: "Barn", water: true, price: 190, tier: "featured", verified: true, desc: "Stone-foundation barn with loft storage, south-facing field, established irrigation line." },
+];
+
+const TIER_LABEL = { premium: "Premium", featured: "Featured", free: "Standard" };
+const TIER_ORDER = { premium: 0, featured: 1, free: 2 };
+
+function TierBadge({ tier }) {
+  if (tier === "free") return null;
+  const isPremium = tier === "premium";
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tracking-wide"
+      style={{
+        backgroundColor: isPremium ? TOKENS.wheat : "transparent",
+        color: isPremium ? TOKENS.ink : TOKENS.wheatDeep,
+        border: isPremium ? "none" : `1px solid ${TOKENS.wheatDeep}`,
+      }}
+    >
+      <Star size={11} strokeWidth={2.5} />
+      {TIER_LABEL[tier]}
+    </span>
+  );
+}
+
+function ListingCard({ listing }) {
+  return (
+    <div
+      className="relative rounded-sm p-5 flex flex-col gap-3 transition-shadow hover:shadow-md"
+      style={{ backgroundColor: TOKENS.card, border: `1px solid ${TOKENS.line}` }}
+    >
+      <div className="flex items-start justify-between">
+        <div>
+          <p
+            className="text-xs tracking-widest uppercase"
+            style={{ fontFamily: "'IBM Plex Mono', monospace", color: TOKENS.soil, opacity: 0.6 }}
+          >
+            Plot {listing.id}
+          </p>
+          <div className="flex items-center gap-1.5 mt-1">
+            <MapPin size={14} style={{ color: TOKENS.soil }} />
+            <h3 className="text-base font-semibold" style={{ color: TOKENS.ink }}>
+              {listing.town}, {listing.county}
+            </h3>
+          </div>
+        </div>
+        <TierBadge tier={listing.tier} />
+      </div>
+
+      <p className="text-sm leading-relaxed" style={{ color: TOKENS.soil }}>
+        {listing.desc}
+      </p>
+
+      <div
+        className="grid grid-cols-3 gap-2 pt-3 mt-1"
+        style={{ borderTop: `1px solid ${TOKENS.line}`, fontFamily: "'IBM Plex Mono', monospace" }}
+      >
+        <div>
+          <p className="text-[10px] uppercase tracking-wide" style={{ color: TOKENS.soil, opacity: 0.6 }}>Acreage</p>
+          <p className="text-sm font-semibold" style={{ color: TOKENS.ink }}>{listing.acreage} ac</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide" style={{ color: TOKENS.soil, opacity: 0.6 }}>Storage</p>
+          <p className="text-sm font-semibold" style={{ color: TOKENS.ink }}>{listing.storage}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide" style={{ color: TOKENS.soil, opacity: 0.6 }}>Per month</p>
+          <p className="text-sm font-semibold" style={{ color: TOKENS.ink }}>${listing.price}</p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between pt-1">
+        {listing.verified ? (
+          <span className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: TOKENS.ink }}>
+            <ShieldCheck size={13} /> Ownership verified
+          </span>
+        ) : (
+          <span className="text-xs" style={{ color: TOKENS.soil, opacity: 0.5 }}>Unverified listing</span>
+        )}
+        <button
+          className="text-xs font-semibold px-3 py-1.5 rounded-sm transition-colors"
+          style={{ backgroundColor: TOKENS.ink, color: TOKENS.parchment }}
+        >
+          Contact landowner
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SubmitModal({ onClose, onSubmit }) {
+  const [form, setForm] = useState({ county: COUNTIES[0], town: "", acreage: "", storage: STORAGE_TYPES[0], price: "", desc: "" });
+
+  const handle = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: "rgba(43,59,47,0.55)" }}>
+      <div className="w-full max-w-md rounded-sm p-6" style={{ backgroundColor: TOKENS.card }}>
+        <div className="flex items-start justify-between mb-4">
+          <h2 className="text-lg font-semibold" style={{ color: TOKENS.ink, fontFamily: "'Fraunces', serif" }}>
+            List your acreage
+          </h2>
+          <button onClick={onClose} aria-label="Close"><X size={18} style={{ color: TOKENS.soil }} /></button>
+        </div>
+        <div className="flex flex-col gap-3">
+          <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+            County
+            <select value={form.county} onChange={handle("county")} className="mt-1 w-full rounded-sm px-3 py-2 text-sm" style={{ border: `1px solid ${TOKENS.line}`, backgroundColor: "#fff" }}>
+              {COUNTIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+            Town
+            <input value={form.town} onChange={handle("town")} placeholder="e.g. Readington" className="mt-1 w-full rounded-sm px-3 py-2 text-sm" style={{ border: `1px solid ${TOKENS.line}` }} />
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+              Acreage
+              <input value={form.acreage} onChange={handle("acreage")} type="number" step="0.1" placeholder="1.5" className="mt-1 w-full rounded-sm px-3 py-2 text-sm" style={{ border: `1px solid ${TOKENS.line}` }} />
+            </label>
+            <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+              Asking $/mo
+              <input value={form.price} onChange={handle("price")} type="number" placeholder="150" className="mt-1 w-full rounded-sm px-3 py-2 text-sm" style={{ border: `1px solid ${TOKENS.line}` }} />
+            </label>
+          </div>
+          <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+            Storage on site
+            <select value={form.storage} onChange={handle("storage")} className="mt-1 w-full rounded-sm px-3 py-2 text-sm" style={{ border: `1px solid ${TOKENS.line}`, backgroundColor: "#fff" }}>
+              {STORAGE_TYPES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium" style={{ color: TOKENS.soil }}>
+            Description
+            <textarea value={form.desc} onChange={handle("desc")} rows={3} placeholder="Sun exposure, road access, water..." className="mt-1 w-full rounded-sm px-3 py-2 text-sm resize-none" style={{ border: `1px solid ${TOKENS.line}` }} />
+          </label>
+          <button
+            onClick={() => { onSubmit(form); onClose(); }}
+            disabled={!form.town || !form.acreage}
+            className="mt-2 w-full py-2.5 rounded-sm text-sm font-semibold disabled:opacity-40"
+            style={{ backgroundColor: TOKENS.ink, color: TOKENS.parchment }}
+          >
+            Submit listing (free tier)
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function NJFarmLinkDirectory() {
+  const [listings, setListings] = useState(SEED_LISTINGS);
+  const [county, setCounty] = useState("All counties");
+  const [minAcreage, setMinAcreage] = useState(0);
+  const [storage, setStorage] = useState("Any storage");
+  const [showModal, setShowModal] = useState(false);
+
+  const filtered = useMemo(() => {
+    return listings
+      .filter((l) => county === "All counties" || l.county === county)
+      .filter((l) => l.acreage >= minAcreage)
+      .filter((l) => storage === "Any storage" || l.storage === storage)
+      .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
+  }, [listings, county, minAcreage, storage]);
+
+  const addListing = (form) => {
+    const newListing = {
+      id: `NJ-${Math.floor(Math.random() * 90 + 10)}`,
+      county: form.county,
+      town: form.town || "Unnamed",
+      acreage: parseFloat(form.acreage) || 1,
+      storage: form.storage,
+      water: false,
+      price: parseInt(form.price) || 0,
+      tier: "free",
+      verified: false,
+      desc: form.desc || "No description provided yet.",
+    };
+    setListings((prev) => [newListing, ...prev]);
+  };
+
+  return (
+    <div
+      className="min-h-screen w-full"
+      style={{ backgroundColor: TOKENS.parchment, fontFamily: "'Inter', sans-serif" }}
+    >
+      {/* Header */}
+      <header
+        className="relative px-6 py-10 sm:py-14"
+        style={{
+          backgroundColor: TOKENS.ink,
+          backgroundImage:
+            "repeating-linear-gradient(180deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 18px)",
+        }}
+      >
+        <div className="max-w-5xl mx-auto flex flex-col items-start gap-3">
+          <div className="flex items-center gap-2">
+            <Sprout size={20} style={{ color: TOKENS.wheat }} />
+            <span
+              className="text-xs uppercase tracking-[0.2em] font-medium"
+              style={{ color: TOKENS.wheat }}
+            >
+              New Jersey Farmland Directory
+            </span>
+          </div>
+          <h1
+            className="text-4xl sm:text-5xl"
+            style={{ fontFamily: "'Fraunces', serif", color: TOKENS.parchment, fontWeight: 600 }}
+          >
+            NJ FarmLink
+          </h1>
+          <p className="text-sm sm:text-base max-w-xl" style={{ color: TOKENS.parchment, opacity: 0.75 }}>
+            Idle acreage, matched to farmers who'll work it. Browse subleasable parcels
+            with storage across Somerset, Hunterdon, Burlington, and Salem counties.
+          </p>
+        </div>
+      </header>
+
+      {/* Search bar */}
+      <div className="max-w-5xl mx-auto px-6 -mt-6 relative z-10">
+        <div
+          className="rounded-sm p-4 flex flex-col sm:flex-row gap-3 sm:items-end"
+          style={{ backgroundColor: TOKENS.card, border: `1px solid ${TOKENS.line}`, boxShadow: "0 4px 16px rgba(43,59,47,0.12)" }}
+        >
+          <label className="flex-1 text-xs font-medium" style={{ color: TOKENS.soil }}>
+            County
+            <select
+              value={county}
+              onChange={(e) => setCounty(e.target.value)}
+              className="mt-1 w-full rounded-sm px-3 py-2 text-sm"
+              style={{ border: `1px solid ${TOKENS.line}`, backgroundColor: "#fff", color: TOKENS.ink }}
+            >
+              <option>All counties</option>
+              {COUNTIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+          <label className="flex-1 text-xs font-medium" style={{ color: TOKENS.soil }}>
+            Min. acreage
+            <select
+              value={minAcreage}
+              onChange={(e) => setMinAcreage(Number(e.target.value))}
+              className="mt-1 w-full rounded-sm px-3 py-2 text-sm"
+              style={{ border: `1px solid ${TOKENS.line}`, backgroundColor: "#fff", color: TOKENS.ink }}
+            >
+              <option value={0}>Any</option>
+              <option value={1}>1+ acre</option>
+              <option value={1.5}>1.5+ acres</option>
+              <option value={2}>2+ acres</option>
+            </select>
+          </label>
+          <label className="flex-1 text-xs font-medium" style={{ color: TOKENS.soil }}>
+            Storage
+            <select
+              value={storage}
+              onChange={(e) => setStorage(e.target.value)}
+              className="mt-1 w-full rounded-sm px-3 py-2 text-sm"
+              style={{ border: `1px solid ${TOKENS.line}`, backgroundColor: "#fff", color: TOKENS.ink }}
+            >
+              <option>Any storage</option>
+              {STORAGE_TYPES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </label>
+          <button
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-sm text-sm font-semibold"
+            style={{ backgroundColor: TOKENS.wheat, color: TOKENS.ink }}
+          >
+            <Search size={15} /> Search
+          </button>
+        </div>
+      </div>
+
+      {/* Results */}
+      <main className="max-w-5xl mx-auto px-6 pt-8 pb-16">
+        <div className="flex items-center justify-between mb-4">
+          <p
+            className="text-xs uppercase tracking-wide"
+            style={{ fontFamily: "'IBM Plex Mono', monospace", color: TOKENS.soil, opacity: 0.7 }}
+          >
+            {filtered.length} parcel{filtered.length !== 1 ? "s" : ""} listed
+          </p>
+          <button
+            onClick={() => setShowModal(true)}
+            className="flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-sm"
+            style={{ border: `1px solid ${TOKENS.ink}`, color: TOKENS.ink }}
+          >
+            <Warehouse size={15} /> List your acreage
+          </button>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="text-center py-16" style={{ color: TOKENS.soil, opacity: 0.7 }}>
+            <p className="text-sm">No parcels match those filters yet. Try widening your search.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {filtered.map((l) => <ListingCard key={l.id} listing={l} />)}
+          </div>
+        )}
+
+        <p className="text-xs mt-10 text-center" style={{ color: TOKENS.soil, opacity: 0.5 }}>
+          Demo data for concept review — not live listings. Free, Featured, and Premium tiers shown above reflect the pricing structure in the business plan.
+        </p>
+      </main>
+
+      {showModal && <SubmitModal onClose={() => setShowModal(false)} onSubmit={addListing} />}
+    </div>
+  );
+}
+
